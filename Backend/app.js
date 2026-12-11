@@ -1,29 +1,36 @@
 /// --- Lock Screen --- ///
-const lockScreen = document.getElementById("lockScreen");``
-const mainScreen = document.getElementById("mainScreen");``
-const pwInput = document.getElementById("pwInput");``
-const pwSubmit = document.getElementById("pwSubmit");``
-const pwError = document.getElementById("pwError");``
+const lockScreen = document.getElementById("lockScreen");
+const mainScreen = document.getElementById("mainScreen");
+const userInput = document.getElementById("userInput");
+const pwInput = document.getElementById("pwInput");
+const pwSubmit = document.getElementById("pwSubmit");
+const pwError = document.getElementById("pwError");
 
-function tryUnlock(){
-    if ( pwInput.value === TEAM_PASSWORD ){
-        sessionStorage.setItem("rt_unlocked", '1');
-        lockScreen.style.display = "none";
-        mainScreen.style.display = "block";
-        initDB();
-    } else {
-        pwError.style.display = "block";
-    }
-    return 0;
+// --- Authentication --- //
+async function tryUnlock() {
+    const email = userInput.value.trim().toLowerCase() + "@app.local";
+    const { error } = await db.auth.signInWithPassword({
+        email,
+        password: pwInput.value
+    });
+    if ( error ) { pwError.style.display = "block"; return;}
+    pwError.style.display = "none";
+    lockScreen.style.display = "none";
+    mainScreen.style.display = "block";
 }
+
+( async () => {
+    const { data: { session } } = await db.auth.getSession();
+    if ( session ){
+        lockScreen.style.display = "block";
+        mainScreen.style.display = "none";
+    } else {
+        lockScreen.style.direction = "block";
+    }
+})();
+
 pwSubmit.addEventListener("click", tryUnlock);
 pwInput.addEventListener("keydown", (e) => { if (e.key == "Enter") tryUnlock(); })
-
-if ( sessionStorage.getItem("rt_unlocked") == "1" ){
-    mainScreen.style.display = "block";
-} else {
-    lockScreen.style.display = "block";
-}
 
 // --- Time Format --- //
 
@@ -38,25 +45,21 @@ function formatTimeDisplay(hhmm){
     return `${hhmm.slice(0, 2)}:${hhmm.slice(2,4)}`;
 }
 
+Mustache.escape = text => text;
 
-// function buildText(name, hhmm){
-//     return `Today ${name} helped me out at ${hhmm}.`;
-// }
+async function getTemplate(key){
+    const {data, error} = await db
+        .from("action_template")
+        .select("template")
+        .eq("key", key)
+        .single();
 
-function helpText(name1, name2, hhmm){
-    return `Today ${name1} helped ${name2} out at ${hhmm}.`;
-}
+    if (error) {
+        console.error("Fetch failed:", error.message);
+        return null;
+    }
 
-function assistText(name1, name2, hhmm){
-    return `Homeless man assisted by ${name1} and ${name2} at ${hhmm}.`
-}
-
-function giveText(name1, name2, hhmm){
-    return `${name1} with ${name2} gave candy to a kid at ${hhmm}.`
-}
-
-function escortText(name1, name2, hhmm){
-    return `${name1} with ${name2} escorted the ambulance out at ${hhmm}.`
+    return data.template;
 }
 
 // --- Main Screen --- //
@@ -70,33 +73,19 @@ const outputText = document.getElementById("outputText");
 
 // let currentDb = null;
 
-function refreshOutput(){
+async function refreshOutput(){
     const name1 = nameInput1.value;
     const name2 = nameInput2.value;
     const action = actionInput.value;
     const t = timeInput.value;
     const timeOk = isValidTime(t);
     timeError.style.display = (t.length > 0 && !timeOk ) ? "block" : "none";
-
-    if (name1 && name2 && t){
-        switch (action) {
-            case "help":
-                outputText.textContent = helpText(name1, name1, formatTimeDisplay(t));
-                break;
-            case "assist":
-                outputText.textContent = assistText(name1, name2, formatTimeDisplay(t));
-                break;
-            case "give":
-                outputText.textContent = giveText(name1, name2, formatTimeDisplay(t));
-                break;
-            case "escort":
-                outputText.textContent = escortText(name1, name2, formatTimeDisplay(t))
-                break;
-            default:
-                return 0;
-        }
-    } else {
-        outputText.textContent = '--';
+    
+    if (name1 && name2 && timeOk){
+        const template = await getTemplate(action); 
+        outputText.textContent = Mustache.render(template, {
+            name1, name2, hhmm: formatTimeDisplay(t)
+        })
     }
 }
 
