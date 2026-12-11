@@ -70,9 +70,6 @@ const timeInput = document.getElementById("timeInput");
 const timeError = document.getElementById("timeError");
 const outputText = document.getElementById("outputText");
 
-
-// let currentDb = null;
-
 async function refreshOutput(){
     const name1 = nameInput1.value;
     const name2 = nameInput2.value;
